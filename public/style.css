@@ -181,6 +181,7 @@ textarea{min-height:120px;resize:vertical;font-size:14px;line-height:1.6}
 .vinyl{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
   overflow:hidden;cursor:pointer;transition:transform .12s,border-color .12s}
 .vinyl:hover{transform:translateY(-3px);border-color:#4a4a55}
+.vinyl.fresh{border-color:var(--ok);box-shadow:0 0 0 2px var(--ok)}
 .cover{aspect-ratio:1;background:#101014 center/cover no-repeat;display:grid;place-items:center;
   color:#4b4a52;font-size:30px}
 .vinyl .meta{padding:11px 13px}
@@ -198,14 +199,33 @@ textarea{min-height:120px;resize:vertical;font-size:14px;line-height:1.6}
   font-size:28px;cursor:pointer;line-height:1}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .photos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0 4px}
-.photo-slot{border:1px dashed var(--line);border-radius:12px;padding:10px;text-align:center;
+/* Toute la case se touche pour choisir la photo ; le champ fichier du navigateur
+   (« Choose File… ») reste présent mais n'est plus affiché. */
+.photo-slot{display:flex;flex-direction:column;align-items:center;gap:1px;position:relative;cursor:pointer;
+  border:1px dashed var(--line);border-radius:12px;padding:10px;text-align:center;
   font-size:12px;color:var(--dim)}
+.photo-slot:focus-within{outline:2px solid var(--gold);outline-offset:1px}
 .photo-slot img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;margin-bottom:8px;background:#101014}
-.photo-slot input[type=file]{font-size:12px;padding:6px}
+.photo-slot b{color:var(--txt);font-size:14px;font-weight:600}
+.photo-slot .pick{margin-top:8px;width:100%;border:1px solid var(--line);background:#232329;color:var(--txt);
+  border-radius:9px;padding:9px 8px;font-size:13px;line-height:1.3}
+.photo-slot input[type=file]{position:absolute;width:1px;height:1px;padding:0;opacity:0;pointer-events:none}
+.short{display:none}
+body.modal-open{overflow:hidden}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
-.tracklist{list-style:none;padding:0;margin:8px 0 0;columns:2;column-gap:26px}
-.tracklist li{font-size:14px;padding:3px 0;break-inside:avoid;color:#d8d5da}
-.tracklist .side{color:var(--gold-soft);font-variant-numeric:tabular-nums;margin-right:7px;font-size:12px}
+/* Titres regroupés par face : « Face A » et « Face B » côte à côte. */
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:14px 26px;margin-top:8px}
+.sides.flat{display:block}
+.side-block h4{margin:0 0 4px;padding-bottom:4px;border-bottom:1px solid var(--line);
+  font:600 12px/1.4 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--gold-soft)}
+.tracklist{list-style:none;padding:0;margin:0}
+.sides.flat .tracklist{columns:2;column-gap:26px}
+.tracklist li{display:flex;gap:9px;font-size:14px;padding:3px 0;break-inside:avoid;color:#d8d5da}
+.tracklist .n{flex:none;min-width:16px;text-align:right;color:var(--dim);
+  font-variant-numeric:tabular-nums;font-size:12px;padding-top:2px}
+.preview{border:1px dashed var(--line);border-radius:10px;padding:10px 14px}
+.preview:empty{display:none}
+.preview .sides{margin-top:0}
 .detail-photos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
 .detail-photos img{width:100%;border-radius:10px;background:#101014}
 .chips{display:flex;gap:8px;flex-wrap:wrap;color:var(--dim);font-size:13.5px;margin-top:4px}
@@ -260,7 +280,7 @@ textarea{min-height:120px;resize:vertical;font-size:14px;line-height:1.6}
 .faqs .faq summary::after{content:'+';float:right;color:var(--gold);font-weight:700}
 .faqs .faq[open] summary::after{content:'–'}
 .faqs .faq p{margin:10px 0 0;color:var(--ink-dim);font-size:14px;line-height:1.6}
-@media(max-width:560px){.row,.photos,.detail-photos{grid-template-columns:1fr}.tracklist{columns:1}}
+@media(max-width:560px){.row,.photos,.detail-photos,.sides{grid-template-columns:1fr}.sides.flat .tracklist{columns:1}}
 
 /* ------------------------------------------------------------- recherche */
 .search-hero{max-width:720px;margin:10px auto 26px;text-align:center}
@@ -342,3 +362,62 @@ textarea{min-height:120px;resize:vertical;font-size:14px;line-height:1.6}
 .guide .nf-links li{margin:0 0 6px;font-size:15.5px}
 .guide .nf-links a{color:var(--gold-deep);border-bottom:1px solid transparent}
 .guide .nf-links a:hover{border-bottom-color:var(--gold-deep)}
+
+/* ============================================================ téléphone */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+a,button,label,.vinyl,.tab{touch-action:manipulation}
+.modal{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+
+@media(max-width:700px){
+  /* iOS agrandit toute la page dès qu'on touche un champ dont le texte fait
+     moins de 16 px, et la laisse agrandie : les boutons sortent de l'écran. */
+  input,textarea,select,.searchbar input,.search-hero input{font-size:16px}
+
+  /* en-tête : la marque et le compte sur une ligne, les onglets sur une autre */
+  .topbar{flex-wrap:wrap;gap:0 10px;padding:6px 14px 0}
+  .brand{font-size:16px;min-height:44px}
+  .userbox{margin-left:auto;gap:8px;font-size:13px;flex-wrap:nowrap;min-width:0}
+  .userbox span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:34vw}
+  .userbox .btn{padding:8px 12px;font-size:13px}
+  .mainnav{order:3;flex-basis:100%;flex-wrap:nowrap;gap:0;margin:0 -8px;overflow-x:auto;scrollbar-width:none}
+  .mainnav::-webkit-scrollbar{display:none}
+  .mainnav a{flex:1 0 auto;text-align:center;padding:12px 8px 10px;font-size:12px;letter-spacing:.07em}
+  .full{display:none}
+  .short{display:inline}
+
+  main{padding:16px 14px 48px}
+
+  /* collection : deux disques par ligne au lieu d'un seul plein écran */
+  .toolbar{gap:10px}
+  .toolbar h2{font-size:20px}
+  .toolbar #btn-add{order:2;margin-left:auto;padding:11px 14px}
+  .toolbar .quota{order:3;flex-basis:100%}
+  .toolbar #search{order:4;flex:1 1 100%;min-width:0}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .vinyl:hover{transform:none}
+  .vinyl .meta{padding:9px 10px 10px}
+  .vinyl .t,.vinyl .a{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  .vinyl .a{-webkit-line-clamp:1}
+  .vinyl .y{font-size:11.5px}
+
+  /* fenêtres (fiche, formulaire) : plein écran, bouton d'enregistrement toujours visible */
+  .modal{padding:0;place-items:stretch;background:var(--bg2)}
+  .modal-inner{width:100%;min-height:100%;border:0;border-radius:0;
+    padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+  .modal-inner h2{padding-right:40px;font-size:21px}
+  .close{top:4px;right:4px;width:48px;height:48px;font-size:30px}
+  .photos{grid-template-columns:1fr 1fr;gap:10px}
+  .row.keep{grid-template-columns:1fr 1fr}
+  .actions .btn{flex:1 1 auto;padding:12px 14px;font-size:15px}
+  .actions.final{position:sticky;bottom:0;z-index:2;margin:6px -16px calc(-16px - env(safe-area-inset-bottom));
+    padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+    background:var(--bg2);border-top:1px solid var(--line)}
+  .actions.final .btn[type=submit]{flex:2 1 auto}
+  .tab{padding:12px 9px}
+  .linky{padding:8px 0}
+
+  /* pied de page et petits liens : assez grands pour un doigt */
+  .footnav{gap:4px 6px}
+  .footnav a{padding:9px 8px}
+  .examples span{max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;margin-top:6px}
+}
