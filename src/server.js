@@ -18,8 +18,25 @@ import { mountBilling, mountStripeWebhook, FREE_LIMIT, billingReady, isPro, getU
   from './billing.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+/* Express 4 ne rattrape pas les erreurs des gestionnaires asynchrones : une
+   promesse rejetée remonte jusqu'à Node, qui tue le processus. Une seule
+   requête mal formée suffisait donc à mettre tout le site à terre, en
+   boucle. On journalise et on continue de servir : une requête perdue vaut
+   mieux qu'un site éteint. */
+process.on('unhandledRejection', (err) => {
+  console.error('[promesse rejetée, non rattrapée]', err);
+});
+
 const app = express();
 app.set('trust proxy', 1);
+
+/* Un identifiant de vinyle est un entier positif. Sans cette vérification,
+   /api/vinyls/xxx/image/front envoyait la chaîne à Postgres, qui refusait
+   (« invalid input syntax for type integer »). */
+const vinylId = (req) => {
+  const n = Number(req.params.id);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
 mountStripeWebhook(app, express);
 app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
@@ -280,7 +297,8 @@ app.post('/api/vinyls', requireAuth, photoFields, async (req, res) => {
 
 app.put('/api/vinyls/:id', requireAuth, photoFields, async (req, res) => {
   const b = req.body;
-  const id = Number(req.params.id);
+  const id = vinylId(req);
+  if (!id) return res.status(404).json({ error: 'Vinyle introuvable.' });
   const { rowCount } = await pool.query(
     `UPDATE vinyls SET title=$1, artist=$2, year=$3, label=$4, notes=$5, tracks=$6
       WHERE id=$7 AND user_id=$8`,
@@ -294,7 +312,8 @@ app.put('/api/vinyls/:id', requireAuth, photoFields, async (req, res) => {
 });
 
 app.delete('/api/vinyls/:id', requireAuth, async (req, res) => {
-  const id = Number(req.params.id);
+  const id = vinylId(req);
+  if (!id) return res.status(404).json({ error: 'Vinyle introuvable.' });
   await pool.query('DELETE FROM vinyls WHERE id=$1 AND user_id=$2', [id, req.user.id]);
   dropVinylThumbs(id);
   res.json({ ok: true });
@@ -313,7 +332,8 @@ function dropVinylThumbs(id) {
 }
 
 app.get('/api/vinyls/:id/image/:kind', async (req, res) => {
-  const id = Number(req.params.id);
+  const id = vinylId(req);
+  if (!id) return res.status(404).end();
   const kind = req.params.kind === 'back' ? 'back' : 'front';
   const asked = Number(req.query.w);
   /* on arrondit à la largeur servie juste au-dessus */
@@ -416,7 +436,8 @@ app.get('/api/recent', async (_req, res) => {
    affichées sur l'accueil, et rien d'autre. Elle ne permet pas de remonter à
    une collection ni de parcourir les disques d'un compte. */
 app.get('/api/recent/:id/cover', async (req, res) => {
-  const id = Number(req.params.id);
+  const id = vinylId(req);
+  if (!id) return res.status(404).end();
   const recent = await recentVinyls();
   if (!recent.some((v) => v.id === id)) return res.status(404).end();
 
