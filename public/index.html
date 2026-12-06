@@ -196,10 +196,21 @@
     <div class="toolbar">
       <h2 id="collection-title">Ma collection</h2>
       <input id="search" type="search" placeholder="Filtrer : disque, artiste, titre…">
+      <div class="viewtoggle" id="viewtoggle" role="group" aria-label="Affichage de la collection">
+        <button type="button" data-mode="grid" class="on">Grille</button>
+        <button type="button" data-mode="crate">Bac</button>
+      </div>
       <button id="btn-add" class="btn gold">+ Ajouter un vinyle</button>
     </div>
     <div id="verify-line" class="verify-line hidden"></div>
+    <div id="cratebar" class="cratebar hidden">
+      <span id="crate-count"></span>
+      <span class="spacer"></span>
+      <button type="button" class="linky" id="crate-dense">Tout voir</button>
+    </div>
     <div id="grid" class="grid"></div>
+    <div id="crate" class="crate hidden" role="list" aria-label="Bac à disques"></div>
+    <p id="rotate-hint" class="rotate-hint hidden">Tournez l'écran : le bac y gagne beaucoup.</p>
     <p id="empty" class="empty hidden">Aucun vinyle pour l'instant. Cliquez sur « Ajouter un vinyle ».</p>
   </section>
 </main>
