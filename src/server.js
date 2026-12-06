@@ -288,29 +288,76 @@ app.put('/api/vinyls/:id', requireAuth, photoFields, async (req, res) => {
   );
   if (!rowCount) return res.status(404).json({ error: 'Vinyle introuvable.' });
   await saveImages(id, req.files);
+  dropVinylThumbs(id);      /* la photo a pu changer : les vignettes sont périmées */
   res.json({ ok: true });
 });
 
 app.delete('/api/vinyls/:id', requireAuth, async (req, res) => {
-  await pool.query('DELETE FROM vinyls WHERE id=$1 AND user_id=$2', [Number(req.params.id), req.user.id]);
+  const id = Number(req.params.id);
+  await pool.query('DELETE FROM vinyls WHERE id=$1 AND user_id=$2', [id, req.user.id]);
+  dropVinylThumbs(id);
   res.json({ ok: true });
 });
 
+/* Les pochettes sont stockées en pleine taille : une photo de téléphone, soit
+   plusieurs centaines de kilo-octets. La grille et le bac en affichent des
+   dizaines à la fois ; sans ?w= chaque vignette coûtait l'originale entière.
+   On ne retient que quelques largeurs pour que le cache reste petit. */
+const THUMB_WIDTHS = [160, 320, 640, 960];
+const VINYL_THUMBS = new Map();
+const thumbKey = (id, kind, w) => `${id}:${kind}:${w}`;
+
+function dropVinylThumbs(id) {
+  for (const k of VINYL_THUMBS.keys())
+    if (k.startsWith(`${id}:`)) VINYL_THUMBS.delete(k);
+}
+
 app.get('/api/vinyls/:id/image/:kind', async (req, res) => {
+  const id = Number(req.params.id);
   const kind = req.params.kind === 'back' ? 'back' : 'front';
+  const asked = Number(req.query.w);
+  /* on arrondit à la largeur servie juste au-dessus */
+  const width = Number.isFinite(asked) && asked > 0
+    ? THUMB_WIDTHS.find((w) => w >= asked) ?? null
+    : null;
+
   const { rows } = await pool.query(
     `SELECT i.mime, i.data, v.user_id
        FROM images i JOIN vinyls v ON v.id = i.vinyl_id
       WHERE i.vinyl_id = $1 AND i.kind = $2`,
-    [Number(req.params.id), kind]
+    [id, kind]
   );
   const img = rows[0];
   if (!img) return res.status(404).end();
   /* Une pochette n'appartient qu'à son propriétaire : personne d'autre ne la voit. */
   if (req.user?.id !== img.user_id) return res.status(403).end();
-  res.set('Content-Type', img.mime);
-  res.set('Cache-Control', 'public, max-age=86400');
-  res.send(img.data);
+
+  if (!width) {
+    res.set('Content-Type', img.mime);
+    res.set('Cache-Control', 'private, max-age=86400');
+    return res.send(img.data);
+  }
+
+  const key = thumbKey(id, kind, width);
+  let thumb = VINYL_THUMBS.get(key);
+  if (!thumb) {
+    try {
+      thumb = await sharp(img.data, { failOn: 'none' })
+        .resize(width, width, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 74 })
+        .toBuffer();
+    } catch (e) {
+      console.error('[vignette]', e.message);
+      res.set('Content-Type', img.mime);
+      return res.send(img.data);           /* au pire, l'originale */
+    }
+    VINYL_THUMBS.set(key, thumb);
+    if (VINYL_THUMBS.size > 400)
+      VINYL_THUMBS.delete(VINYL_THUMBS.keys().next().value);
+  }
+  res.set('Content-Type', 'image/webp');
+  res.set('Cache-Control', 'private, max-age=86400');
+  res.send(thumb);
 });
 
 /* ------------------------------------------------------------ statistiques */
