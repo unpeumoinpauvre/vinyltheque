@@ -4,7 +4,13 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const state = { me: null, vinyls: [], filter: '', billing: null };
+const state = { me: null, vinyls: [], filter: '', billing: null, mode: 'grid' };
+
+/* Grille ou bac : une préférence d'affichage, gardée sur cet appareil. */
+try {
+  const saved = localStorage.getItem('vt-mode');
+  if (saved === 'crate' || saved === 'grid') state.mode = saved;
+} catch { /* navigation privée, stockage bloqué : on reste sur la grille */ }
 
 async function api(url, opts = {}) {
   const res = await fetch(url, { credentials: 'same-origin', ...opts });
@@ -351,7 +357,7 @@ async function loadRecent() {
 
 function vinylCard(v) {
   const cover = v.has_front
-    ? `style="background-image:url('/api/vinyls/${v.id}/image/front')"`
+    ? `style="background-image:url('/api/vinyls/${v.id}/image/front?w=320')"`
     : '';
   return `<article class="vinyl" data-id="${v.id}">
     <div class="cover" ${cover}>${v.has_front ? '' : '♪'}</div>
@@ -364,15 +370,93 @@ function vinylCard(v) {
   </article>`;
 }
 
-function renderGrid() {
+function filtered() {
   const f = state.filter.toLowerCase();
-  const list = state.vinyls.filter((v) => !f ||
+  return state.vinyls.filter((v) => !f ||
     [v.title, v.artist, v.label, v.year, ...(v.tracks || []).map((t) => t.title)]
       .join(' ').toLowerCase().includes(f));
+}
+
+function renderGrid() {
+  const list = filtered();
   $('#grid').innerHTML = list.map(vinylCard).join('');
   $('#empty').classList.toggle('hidden', list.length > 0);
   $$('#grid .vinyl').forEach((el) =>
     el.onclick = () => showDetail(state.vinyls.find((v) => v.id === +el.dataset.id)));
+}
+
+/* ----------------------------------------------------------- le bac à disques
+
+   Chaque disque est sa pochette entière, carrée, pivotée sur son bord gauche.
+   Trois états, comme en vrai : rangé dans le bac, tiré à moitié pour voir la
+   pochette, puis la fiche. Un seul disque sorti à la fois. */
+
+/* Coupe sur un mot plutôt que de laisser le texte buter contre le bord. */
+function shortLabel(s, max) {
+  s = String(s || '');
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const sp = cut.lastIndexOf(' ');
+  return (sp > max * 0.5 ? cut.slice(0, sp) : cut).trimEnd() + '…';
+}
+
+function discHtml(v) {
+  /* la bande fait toute la hauteur de la pochette : on compte en caractères */
+  const side = Math.min(400, Math.max(230, window.innerHeight * 0.44));
+  const room = Math.round((side - 48) / 6.6);
+  const artist = shortLabel(v.artist || '—', Math.max(10, Math.round(room * 0.42)));
+  const title = shortLabel(v.title, Math.max(10, room - artist.length - 3));
+  const art = v.has_front
+    ? `<span class="d-art" style="background-image:url('/api/vinyls/${v.id}/image/front?w=640')"></span>`
+    : '<span class="d-art"></span><span class="d-none">♪</span>';
+  return `<button type="button" class="disc" role="listitem" data-id="${v.id}"
+      tabindex="-1" aria-label="${esc(v.artist)} — ${esc(v.title)}">
+    ${art}
+    <span class="d-shade"></span>
+    <span class="d-txt"><b>${esc(artist)}</b>&nbsp;·&nbsp;<i>${esc(title)}</i></span>
+    <span class="d-foot">${esc(v.year || v.label || '')}</span>
+    <span class="d-open"><b>${esc(v.title)}</b><i>Ouvrir la fiche ›</i></span>
+  </button>`;
+}
+
+function renderCrate() {
+  const crate = $('#crate');
+  if (!crate) return;
+  const list = filtered();
+  $('#crate-count').textContent = list.length + (list.length > 1 ? ' disques' : ' disque');
+  crate.innerHTML = list.length
+    ? list.map(discHtml).join('')
+    : '<p class="crate-empty">Aucun disque ne correspond à ce filtre.</p>';
+  const first = crate.querySelector('.disc');
+  if (first) first.tabIndex = 0;        /* un seul arrêt de tabulation pour tout le bac */
+  $('#empty').classList.toggle('hidden', state.vinyls.length > 0);
+}
+
+function closeCrate() {
+  $$('#crate .disc').forEach((d) => d.classList.remove('out', 'near'));
+}
+
+/* Rend true si le disque vient d'être tiré, false s'il était déjà sorti. */
+function pullOut(el) {
+  const already = el.classList.contains('out');
+  closeCrate();
+  if (already) return false;
+  el.classList.add('out');
+  /* seul le disque suivant a besoin de reculer : les précédents sont derrière */
+  el.nextElementSibling?.classList.add('near');
+  el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  return true;
+}
+
+function renderCollection() {
+  const crateMode = state.mode === 'crate';
+  $('#grid').classList.toggle('hidden', crateMode);
+  $('#crate').classList.toggle('hidden', !crateMode);
+  $('#cratebar').classList.toggle('hidden', !crateMode);
+  $('#rotate-hint').classList.toggle('hidden', !crateMode);
+  $$('#viewtoggle button').forEach((b) =>
+    b.classList.toggle('on', (b.dataset.mode === 'crate') === crateMode));
+  if (crateMode) renderCrate(); else renderGrid();
 }
 
 /* ------------------------------------------------------- modale & fiche */
@@ -885,7 +969,7 @@ async function loadMine() {
   $('#collection-title').textContent = 'Ma collection';
   renderVerifyBanner();
   await renderQuota();
-  renderGrid();
+  renderCollection();
 }
 
 async function route() {
@@ -1033,7 +1117,55 @@ $('#form-reset').onsubmit = async (e) => {
   } catch (err) { $('#reset-msg').textContent = err.message; btn.disabled = false; }
 };
 
-$('#search').oninput = (e) => { state.filter = e.target.value; renderGrid(); };
+$('#search').oninput = (e) => { state.filter = e.target.value; renderCollection(); };
+
+/* ------------------------------------------------------ interactions du bac */
+$$('#viewtoggle button').forEach((b) => {
+  b.onclick = () => {
+    state.mode = b.dataset.mode;
+    try { localStorage.setItem('vt-mode', state.mode); } catch {}
+    renderCollection();
+  };
+});
+
+$('#crate').addEventListener('click', (e) => {
+  const el = e.target.closest('.disc');
+  if (!el) return;
+  /* premier clic : le disque sort du bac. deuxième sur le même : la fiche. */
+  if (!pullOut(el)) showDetail(state.vinyls.find((v) => v.id === +el.dataset.id));
+});
+
+/* un clic ailleurs range le disque sorti */
+document.addEventListener('click', (e) => { if (!e.target.closest('#crate')) closeCrate(); });
+
+$('#crate').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') return closeCrate();
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const all = $$('#crate .disc');
+  const i = all.indexOf(document.activeElement);
+  if (i < 0) return;
+  const next = all[i + (e.key === 'ArrowRight' ? 1 : -1)];
+  if (!next) return;
+  e.preventDefault();
+  all.forEach((b) => { b.tabIndex = -1; });
+  next.tabIndex = 0;
+  next.focus();
+  next.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+});
+
+$('#crate-dense').onclick = () => {
+  const on = $('#crate').classList.toggle('dense');
+  $('#crate-dense').textContent = on ? 'Revenir aux pochettes' : 'Tout voir';
+  closeCrate();
+};
+
+/* la hauteur d'une pochette dépend de la fenêtre : on recalcule les bandes */
+let crateResize;
+window.addEventListener('resize', () => {
+  if (state.mode !== 'crate' || $('#view-collection').classList.contains('hidden')) return;
+  clearTimeout(crateResize);
+  crateResize = setTimeout(renderCrate, 180);
+});
 $('#q').oninput = renderSearch;
 $('.brand').onclick = (e) => { e.preventDefault(); go('/'); };
 

@@ -342,3 +342,105 @@ textarea{min-height:120px;resize:vertical;font-size:14px;line-height:1.6}
 .guide .nf-links li{margin:0 0 6px;font-size:15.5px}
 .guide .nf-links a{color:var(--gold-deep);border-bottom:1px solid transparent}
 .guide .nf-links a:hover{border-bottom-color:var(--gold-deep)}
+
+/* ------------------------------------------------------------ le bac à disques
+   Un bac de disquaire, pas une étagère : chaque pochette est un carré pivoté sur
+   son bord gauche, et les carrés se chevauchent. Vue presque de profil, une
+   pochette ne montre que sa bande de titre ; celle qu'on tire pivote face à
+   nous. La perspective fait le reste — les disques du centre s'ouvrent d'eux-
+   mêmes, comme sous les doigts quand on feuillette un bac. */
+.viewtoggle{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.viewtoggle button{border:0;background:transparent;color:var(--dim);cursor:pointer;
+  font:600 12.5px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.08em;
+  text-transform:uppercase;padding:10px 14px}
+.viewtoggle button+button{border-left:1px solid var(--line)}
+.viewtoggle button.on{background:#24232b;color:var(--txt)}
+.viewtoggle button:hover:not(.on){color:var(--txt)}
+
+.cratebar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+  margin:0 0 10px;color:var(--dim);font-size:13px}
+.cratebar .spacer{flex:1}
+.linky{background:none;border:0;color:var(--gold-soft);cursor:pointer;font-size:13px;
+  padding:0;text-decoration:underline;text-underline-offset:3px}
+
+.crate{position:relative;display:flex;align-items:flex-end;
+  overflow-x:auto;overflow-y:hidden;
+  --h:clamp(230px,44vh,400px);   /* côté de la pochette */
+  --step:42px;                   /* ce qu'on voit de chaque disque : sa bande */
+  --tilt:62deg;
+  perspective:1150px;perspective-origin:50% 50%;
+  padding:34px 18px 22px;
+  background:linear-gradient(180deg,#121116 0%,#0c0c10 100%);
+  border:1px solid var(--line);border-radius:var(--radius);
+  scrollbar-width:thin;scrollbar-color:#3a3942 transparent;
+  overscroll-behavior-x:contain}
+.crate::-webkit-scrollbar{height:9px}
+.crate::-webkit-scrollbar-thumb{background:#3a3942;border-radius:9px}
+.crate::-webkit-scrollbar-track{background:transparent}
+
+.disc{position:relative;flex:0 0 auto;width:var(--h);height:var(--h);
+  margin-right:calc(var(--step) - var(--h));
+  padding:0;border:0;cursor:pointer;background:#141319;
+  transform-origin:left center;transform:rotateY(var(--tilt));
+  box-shadow:-3px 10px 22px rgba(0,0,0,.6);
+  transition:transform .4s cubic-bezier(.22,.9,.26,1),
+             margin .4s cubic-bezier(.22,.9,.26,1), box-shadow .3s ease}
+.disc:focus-visible{outline:none;
+  box-shadow:-3px 10px 22px rgba(0,0,0,.6), 0 0 0 2px var(--gold)}
+.disc:hover:not(.out){transform:rotateY(calc(var(--tilt) - 12deg))}
+
+.d-art{position:absolute;inset:0;background:#101014 center/100% 100% no-repeat}
+.d-none{position:absolute;inset:0;display:grid;place-items:center;
+  color:#4b4a52;font-size:26px}
+/* l'ombre portée du disque précédent, côté charnière */
+.d-shade{position:absolute;inset:0;
+  background:linear-gradient(90deg,rgba(0,0,0,.74) 0,rgba(0,0,0,.36) var(--step),
+    rgba(0,0,0,.14) calc(var(--step) * 2),rgba(0,0,0,0) 60%)}
+
+/* la bande du bord gauche : c'est elle qu'on lit dans le bac */
+.d-txt{position:absolute;left:0;top:0;bottom:0;width:var(--step);
+  display:flex;align-items:center;justify-content:center;padding:16px 0 30px;
+  background:linear-gradient(90deg,rgba(0,0,0,.5),rgba(0,0,0,.18));
+  writing-mode:vertical-rl;text-orientation:mixed;
+  font-family:var(--display);font-size:12px;letter-spacing:.04em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;
+  text-shadow:0 1px 3px rgba(0,0,0,.95);transition:opacity .25s}
+.d-txt b{font-weight:700}
+.d-txt i{font-style:normal;opacity:.84;font-weight:500}
+.d-foot{position:absolute;left:0;bottom:0;width:var(--step);height:26px;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.82) 55%);
+  font-size:8px;letter-spacing:.06em;color:rgba(255,255,255,.75);
+  overflow:hidden;white-space:nowrap;transition:opacity .25s}
+
+/* le disque qu'on tire du bac : face à nous, un peu en travers */
+.disc.out{z-index:6;cursor:zoom-in;
+  transform:translateZ(60px) rotateY(9deg) rotateZ(-1.6deg);
+  margin-right:16px;box-shadow:-16px 32px 52px rgba(0,0,0,.8)}
+.disc.out .d-shade{background:linear-gradient(90deg,rgba(0,0,0,.5) 0,
+  rgba(0,0,0,.12) 7%,rgba(0,0,0,0) 22%)}
+.disc.out .d-txt,.disc.out .d-foot{opacity:0}
+.disc.near{margin-right:calc(var(--step) - var(--h) + 30px)}
+
+.d-open{position:absolute;left:0;right:0;bottom:0;padding:30px 14px 11px;
+  display:flex;align-items:baseline;gap:10px;
+  background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.84) 62%);
+  opacity:0;transition:opacity .22s ease .16s;pointer-events:none;
+  font-size:12.5px;color:#fff;text-align:left;white-space:nowrap;overflow:hidden}
+.d-open b{font-family:var(--display);font-weight:600;letter-spacing:.03em;
+  text-transform:uppercase;font-size:14px}
+.d-open i{font-style:normal;color:var(--gold-soft);margin-left:auto;font-size:12px}
+.disc.out .d-open{opacity:1}
+
+/* « Tout voir » : le bac se referme, il ne reste que les bandes */
+.crate.dense{padding:26px 18px 20px;--h:clamp(150px,30vh,250px);--step:11px;--tilt:74deg}
+.crate.dense .d-txt,.crate.dense .d-foot{display:none}
+
+.crate-empty{color:var(--dim);padding:40px 6px}
+.rotate-hint{color:#6f6c76;font-size:12.5px;margin:10px 2px 0}
+@media not all and (max-width:760px){.rotate-hint{display:none}}
+@media (max-width:760px) and (orientation:landscape){.rotate-hint{display:none}}
+
+@media (prefers-reduced-motion:reduce){
+  .disc{transition:none}
+}
